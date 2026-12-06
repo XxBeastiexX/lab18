@@ -39,75 +39,96 @@ def lfsr_byte(state, size, tap1, tap2):
 
     return state, value
 
+def generate_keystream(seed1, seed2, length):
+    state1 = seed1
+    state2 = seed2
+
+    stream = []
+
+    for i in range(length):
+        state1, byte1 = lfsr_byte(state1, 12, 2, 7)
+        state2, byte2 = lfsr_byte(state2, 19, 5, 11)
+
+        stream.append((byte1 + byte2) % 255)
+
+    return bytes(stream)
+
+from itertools import product
+
 def crack_lfsr(keystream):
-    bits = []
 
-    for byte in keystream:
-        for i in range(7, -1, -1):
-            bits.append((byte >> i) & 1)
+    for seed1 in range(4096):
 
-    for size in range(2, 65):
+        if seed1 % 500 == 0:
+            print("Testing seed1:", seed1)
 
-        print("Testing register size:", size)
+        state1 = seed1
+        possible_bytes = []
 
-        seed = 0
+        for key_byte in keystream[:3]:
 
-        for i in range(size):
-            seed |= bits[i] << i
+            state1, byte1 = lfsr_byte(
+                state1, 12, 2, 7
+            )
 
-        for tap1 in range(1, size + 1):
-            for tap2 in range(tap1 + 1, size + 1):
+            byte2 = (key_byte - byte1) % 255
 
-                state = seed
-                match = True
+            if byte2 == 0:
+                possible_bytes.append([0, 255])
+            else:
+                possible_bytes.append([byte2])
 
-                for expected in keystream:
+        for candidate in product(*possible_bytes):
 
-                    state, generated = lfsr_byte(
-                        state, size, tap1, tap2
-                    )
+            bits = []
 
-                    if generated != expected:
-                        match = False
-                        break
+            for byte in candidate:
+                for i in range(7, -1, -1):
+                    bits.append((byte >> i) & 1)
 
-                if match:
-                    return size, tap1, tap2, seed
+            seed2 = 0
+
+            for i in range(19):
+                seed2 |= bits[i] << i
+
+            generated = generate_keystream(
+                seed1, seed2, len(keystream)
+            )
+
+            if generated == keystream:
+                return seed1, seed2
 
     return None
 
 result = crack_lfsr(keystream)
 
 if result is None:
-    print("Failed to crack LFSR")
+    print("Could not crack LFSRs")
     exit()
 
-size, tap1, tap2, seed = result
+seed1, seed2 = result
 
-print("\nLFSR cracked!")
-print("Register size:", size)
-print("Tap 1:", tap1)
-print("Tap 2:", tap2)
-print("Seed:", seed)
-print("Seed in hex:", hex(seed))
+print("\nLFSRs successfully cracked!")
+print("Register 1 seed:", seed1)
+print("Register 2 seed:", seed2)
+print("Register 1 binary:", format(seed1, "012b"))
+print("Register 2 binary:", format(seed2, "019b"))
 
-state = seed
-decrypted = bytearray()
+print("Known keystream:", keystream.hex())
 
-for encrypted_byte in encrypted:
+print("Generated keystream:",
+      generate_keystream(seed1, seed2, 16).hex())
 
-    state, key_byte = lfsr_byte(
-        state, size, tap1, tap2
-    )
+full_keystream = generate_keystream(
+    seed1, seed2, len(encrypted)
+)
 
-    decrypted.append(encrypted_byte ^ key_byte)
+decrypted = bytes(
+    c ^ k for c, k in zip(encrypted, full_keystream)
+)
 
 with open("flag.png", "wb") as file:
     file.write(decrypted)
 
-print("Decrypted file saved as flag.png")
-
-if decrypted[:16] == png_header:
-    print("PNG header successfully recovered!")
-else:
-    print("Incorrect PNG header")
+print("Decrypted image saved as flag.png")
+print("PNG header valid:", decrypted[:16] == png_header)
