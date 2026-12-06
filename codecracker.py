@@ -23,7 +23,7 @@ def lfsr_step(state, size, tap1, tap2):
     ) & 1
 
     state = state >> 1
-    state = state | (feedback << (size - 1))
+    state |= feedback << (size - 1)
 
     return state, output
 
@@ -35,7 +35,7 @@ def lfsr_byte(state, size, tap1, tap2):
             state, size, tap1, tap2
         )
 
-        value = (value << 1) | bit
+        value |= bit << i
 
     return state, value
 
@@ -55,12 +55,11 @@ def generate_keystream(seed1, seed2, length):
 
 from itertools import product
 
+from itertools import product
+
 def crack_lfsr(keystream):
 
     for seed1 in range(4096):
-
-        if seed1 % 500 == 0:
-            print("Testing seed1:", seed1)
 
         state1 = seed1
         possible_bytes = []
@@ -83,7 +82,7 @@ def crack_lfsr(keystream):
             bits = []
 
             for byte in candidate:
-                for i in range(7, -1, -1):
+                for i in range(8):
                     bits.append((byte >> i) & 1)
 
             seed2 = 0
